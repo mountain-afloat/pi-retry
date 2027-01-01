@@ -1,0 +1,28 @@
+{
+  "name": "pi-retry",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Use Pi's native retry policy for one empty Codex stream failure.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "scripts": {
+    "check": "tsc --noEmit --strict --skipLibCheck --module nodenext --target es2024 --types node index.ts",
+    "test": "node --test"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@types/node": "22.19.19",
+    "typescript": "6.0.3",
+    "ws": "8.23.4"
+  }
+}
