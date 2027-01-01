@@ -125,16 +125,22 @@ function assertUnmarked(message) {
 }
 
 // Pi reconnects internally, without starting another agent turn or spending its retry budget.
-for (const [label, status, output, expectedAttempts] of [
-  ["empty snapshot", undefined, [], [1]],
-  ["status", 400, [], []],
-  ["output", undefined, [answer], []],
+const missing = { code: "previous_response_not_found" };
+const lostResponse = (id, fields = {}) => ({
+  type: "response.failed",
+  response: { id, status: "failed", error: missing, output: [], ...fields },
+});
+for (const [label, lost, expectedAttempts] of [
+  ["empty snapshot", lostResponse, [1]],
+  ["status", id => ({ ...lostResponse(id), status_code: 400 }), []],
+  ["snapshot status", id => lostResponse(id, { status_code: 400 }), []],
+  ["output", id => lostResponse(id, { output: [answer] }), []],
+  ["conflicting snapshot ID", () => lostResponse("resp_other"), []],
+  ["conflicting error ID", () => ({ type: "error", response_id: "resp_other", ...missing }), []],
+  ["conflicting envelope ID", id => ({ ...lostResponse(id), response_id: "resp_other" }), []],
+  ["extra rejection", id => ({ ...lostResponse(id), error: { code: "content_policy_violation" } }), []],
 ]) {
   test(`WebSocket restart after previous_response_not_found: ${label}`, async t => {
-    const lost = id => ({
-      type: "response.failed", status_code: status,
-      response: { id, status: "failed", error: { code: "previous_response_not_found" }, output },
-    });
     const { requests, attempts, last } = await run(t, [lost, fail, answer], { transport: "auto" });
     assert.deepEqual(attempts, expectedAttempts);
     assert.deepEqual(requests.map(r => r.type), Array(2 + attempts.length).fill("response.create"));

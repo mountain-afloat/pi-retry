@@ -25,9 +25,9 @@ function turn(frames, { selected = model, final = model, signal = new AbortContr
   const original = structuredClone(message);
   const replacement = hooks.message_end({ message }, { model: final, signal });
   assert.deepEqual(message, original);
-  if (replacement === undefined) return plain;
+  if (replacement === undefined) return message.errorMessage;
   assert.deepEqual(replacement, { message: { ...original, errorMessage: marked } });
-  return marked;
+  return replacement.message.errorMessage;
 }
 
 test("a native WebSocket restart needs independent evidence from the new stream", () => {
@@ -50,6 +50,7 @@ test("the final message, live signal and direct selection must agree with the st
   assert.equal(turn(frames, { signal: AbortSignal.abort() }), plain);
   assert.equal(turn(frames, { stopReason: "aborted" }), plain);
   assert.equal(turn(frames, { responseId: "other" }), plain);
+  assert.equal(turn(frames, { errorMessage: "Different final error" }), "Different final error");
   assert.equal(turn(frames, { content: [{ type: "text", text: "partial" }] }), plain);
   assert.equal(turn([created]), plain);
 });

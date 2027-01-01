@@ -30,6 +30,12 @@ function emptySnapshot(value: unknown, status: "in_progress" | "failed"): value 
 function failure({ model, responseId }: Prefix, frame: Record<string, unknown>): Stream | undefined {
   const source = frame.type === "response.failed" ? frame.response : frame;
   if (!emptySnapshot(source, "failed")) return;
+  if (frame.type === "response.failed") {
+    if (frame.error != null || frame.code != null) return;
+    if (responseId && "id" in source && source.id !== responseId) return;
+    if ("id" in source && "response_id" in frame && source.id !== frame.response_id) return;
+  }
+  if (responseId && "response_id" in frame && frame.response_id !== responseId) return;
   const error = source.error;
   if (error != null && (!record(error) || "status" in error || "status_code" in error)) return;
   const code = frame.type === "error" && typeof frame.code === "string" ? frame.code : error?.code;
