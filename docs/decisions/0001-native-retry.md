@@ -14,7 +14,9 @@ The CLI retried the incomplete stream, not the message. Pi cannot see what follo
 
 ## Decision
 
-Observe `provider_stream_event` read-only. Track one direct Codex turn from `turn_start` to the assistant's `message_end`. Require an empty `response.created`, matching optional `response.in_progress` snapshots, and the exact event above with the same ID and an increasing sequence number. Permit `codex.rate_limits` metadata. Unknown events, output, conflicting IDs or explicit error details disqualify the attempt.
+Observe `provider_stream_event` read-only. Track one direct Codex turn from `turn_start` to the assistant's `message_end`. Require an empty `response.created`, matching optional `response.in_progress` snapshots, and the exact event above with the same ID and an increasing sequence number. Unknown events, output, conflicting IDs or explicit error details disqualify the attempt.
+
+Permit `codex.rate_limits` metadata. Live Codex streams also sent `codex.response.metadata` before `response.created`. Accept it only there, with exactly `type` and a `headers` object. Ignore the headers without resetting the sequence or treating metadata as proof of a response.
 
 Pi can restart a WebSocket request inside the same turn after `previous_response_not_found` or a pre-response `websocket_connection_limit_reached`. An empty, statusless control error resets the expected ID and sequence; it cannot qualify on its own. Check for error status and snapshot output **before** resetting: Pi may reconnect even when a failed snapshot contains output that never reached the assistant message.
 

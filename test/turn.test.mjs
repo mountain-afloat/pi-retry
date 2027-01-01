@@ -30,6 +30,19 @@ function turn(frames, { selected = model, final = model, signal = new AbortContr
   return replacement.message.errorMessage;
 }
 
+test("only a header envelope before response.created counts as Codex metadata", () => {
+  const metadata = { type: "codex.response.metadata", headers: { "x-example": "value" } };
+  assert.equal(turn([metadata, created, failure]), marked);
+  assert.equal(turn([metadata, failure]), plain);
+  assert.equal(turn([created, metadata, failure]), plain);
+  const limits = { type: "codex.rate_limits", sequence_number: 5 };
+  assert.equal(turn([limits, metadata, created, failure]), plain);
+  const frames = [{ ...created, sequence_number: 1 }, { ...failure, sequence_number: 2 }];
+  for (const extra of [{ headers: null }, { sequence_number: 0 }, { status: 400 }, { error: failure.error }, { output: [{}] }]) {
+    assert.equal(turn([{ ...metadata, ...extra }, ...frames]), plain);
+  }
+});
+
 test("a native WebSocket restart needs independent evidence from the new stream", () => {
   const lost = { type: "error", code: "previous_response_not_found" };
   const limit = { type: "response.failed", response: { error: { code: "websocket_connection_limit_reached" } } };

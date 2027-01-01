@@ -28,8 +28,8 @@ async function run(t, steps, { transport = "sse", ...retry } = {}) {
     const id = `resp_${requests.length}`;
     const step = steps.shift() ?? answer;
     const response = { id, status: "in_progress", error: null, output: [] };
-    emit({ type: "response.created", sequence_number: 1, response });
-    emit({ type: "response.in_progress", sequence_number: 2, response });
+    emit({ type: "response.created", sequence_number: 0, response });
+    emit({ type: "response.in_progress", sequence_number: 1, response });
     if (typeof step === "function") {
       for (const frame of [step(id)].flat()) emit(frame);
     } else {
@@ -48,7 +48,12 @@ async function run(t, steps, { transport = "sse", ...retry } = {}) {
   });
   const ws = new WebSocketServer({ server });
   ws.on("connection", client => {
-    client.on("message", body => respond(body, frame => client.send(JSON.stringify(frame))));
+    client.on("message", body => {
+      const send = frame => client.send(JSON.stringify(frame));
+      send({ type: "codex.rate_limits" });
+      send({ type: "codex.response.metadata", headers: { "x-example": "value" } });
+      respond(body, send);
+    });
   });
   t.after(() => {
     for (const client of ws.clients) client.terminate();
@@ -92,6 +97,17 @@ test("reuses the tool result without repeating the tool or injecting a prompt", 
   assert.equal(requests.length, 3);
   assert.equal(requests[1].input.at(-1).output, "2, 4, 6");
   assert.deepEqual(requests[2], requests[1]);
+  assert.equal(events.filter(e => e.type === "tool_execution_start").length, 1);
+  assert.equal(messages[1].errorMessage, marked);
+  assert.equal(last.content[0].text, "4");
+});
+
+test("retries a WebSocket tool continuation with metadata before response.created", async t => {
+  const { requests, attempts, events, messages, last } = await run(t, [read, fail, answer], { transport: "auto" });
+  assert.deepEqual(attempts, [1]);
+  assert.deepEqual(requests.map(r => r.type), Array(3).fill("response.create"));
+  assert.equal(requests[1].previous_response_id, "resp_1");
+  assert.equal(requests[2].input.at(-1).output, "2, 4, 6");
   assert.equal(events.filter(e => e.type === "tool_execution_start").length, 1);
   assert.equal(messages[1].errorMessage, marked);
   assert.equal(last.content[0].text, "4");

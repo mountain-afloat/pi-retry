@@ -55,6 +55,11 @@ function observe(stream: Stream, event: ProviderStreamEvent): Stream | undefined
   const { data } = event;
   if (!codex(event) || event.model !== model || "blockedId" in stream) return;
   if (!record(data) || "status" in data || "status_code" in data) return;
+  // Codex can send a header-only envelope before the numbered response events.
+  if (data.type === "codex.response.metadata") {
+    if (stream.responseId || !record(data.headers) || Object.keys(data).length !== 2) return;
+    return stream;
+  }
   const n = data.sequence_number;
   if (n !== undefined && (typeof n !== "number" || !Number.isSafeInteger(n) || n <= stream.sequence)) return;
   if (data.type === "error" || data.type === "response.failed") return failure(stream, data);
