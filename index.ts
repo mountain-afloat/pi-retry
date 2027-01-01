@@ -8,6 +8,8 @@ const block = {
   param: null,
 };
 
+const metadataConflicts = ["error", "code", "status", "status_code", "output", "incomplete_details", "refusal"];
+
 // Track only an empty prefix or a terminal match. Any mismatch ends tracking for this turn.
 type Prefix = { model: string; sequence: number; responseId?: string };
 type Stream = Prefix | { model: string; blockedId: string };
@@ -72,6 +74,12 @@ function observe(stream: Stream, event: ProviderStreamEvent): Stream | undefined
     if (typeof id !== "string" || !id) return;
     if (data.type === "response.created" ? responseId !== undefined : id !== responseId) return;
     responseId = id;
+  } else if (data.type === "response.metadata") {
+    // Unlike the pre-response headers, this envelope consumes a sequence number.
+    if (!responseId || !("response_id" in data) || n !== stream.sequence + 1) return;
+    const { metadata } = data;
+    if (!record(metadata) || Object.keys(data).length !== 4) return;
+    if (metadataConflicts.some(key => key in metadata)) return;
   } else if (data.type !== "codex.rate_limits") {
     return;
   }

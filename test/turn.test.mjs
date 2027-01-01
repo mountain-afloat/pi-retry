@@ -43,6 +43,29 @@ test("only a header envelope before response.created counts as Codex metadata", 
   }
 });
 
+test("response.metadata must belong to the open response and advance its sequence", () => {
+  const metadata = { type: "response.metadata", response_id: "a", sequence_number: 1, metadata: {} };
+  const end = { ...failure, sequence_number: 3 };
+  assert.equal(turn([created, metadata, end]), marked);
+  assert.equal(turn([metadata, created, end]), plain);
+  assert.equal(turn([created, metadata, failure]), plain);
+  assert.equal(turn([created, metadata, metadata, end]), plain);
+  const { response_id, ...withoutId } = metadata;
+  assert.equal(turn([created, { ...withoutId, id: response_id }, end]), plain);
+  for (const patch of [
+    { response_id: "other" }, { sequence_number: undefined }, { sequence_number: 0 }, { sequence_number: 2 },
+    { metadata: null }, { metadata: [] }, { status: 400 }, { error: failure.error }, { output: [{}] }, { extra: true },
+  ]) {
+    assert.equal(turn([created, { ...metadata, ...patch }, end]), plain, JSON.stringify(patch));
+  }
+  for (const fields of [
+    { error: { code: "invalid_prompt" } }, { code: "content_policy_violation" }, { status: 400 }, { status_code: 400 },
+    { output: [{}] }, { incomplete_details: { reason: "content_filter" } }, { refusal: "declined" },
+  ]) {
+    assert.equal(turn([created, { ...metadata, metadata: fields }, end]), plain, JSON.stringify(fields));
+  }
+});
+
 test("a native WebSocket restart needs independent evidence from the new stream", () => {
   const lost = { type: "error", code: "previous_response_not_found" };
   const limit = { type: "response.failed", response: { error: { code: "websocket_connection_limit_reached" } } };

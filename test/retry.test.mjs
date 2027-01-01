@@ -13,6 +13,7 @@ import { WebSocketServer } from "ws";
 
 const pkg = join(import.meta.dirname, "..");
 const error = { type: "invalid_request_error", code: "invalid_request_error", param: null, message: "Request blocked." };
+const metadata = id => ({ type: "response.metadata", response_id: id, sequence_number: 2, metadata: { example: "value" } });
 const fail = id => ({ type: "error", response_id: id, sequence_number: 3, error });
 const plain = "Codex error: Request blocked.";
 const marked = `${plain} [Pi: ended without output]`;
@@ -102,8 +103,9 @@ test("reuses the tool result without repeating the tool or injecting a prompt", 
   assert.equal(last.content[0].text, "4");
 });
 
-test("retries a WebSocket tool continuation with metadata before response.created", async t => {
-  const { requests, attempts, events, messages, last } = await run(t, [read, fail, answer], { transport: "auto" });
+test("retries a WebSocket tool continuation with both Codex headers and numbered response metadata", async t => {
+  const blocked = id => [metadata(id), fail(id)];
+  const { requests, attempts, events, messages, last } = await run(t, [read, blocked, answer], { transport: "auto" });
   assert.deepEqual(attempts, [1]);
   assert.deepEqual(requests.map(r => r.type), Array(3).fill("response.create"));
   assert.equal(requests[1].previous_response_id, "resp_1");
@@ -165,8 +167,10 @@ for (const [label, lost, expectedAttempts] of [
   });
 }
 
+const policy = id => ({ ...fail(id), error: { ...error, code: "content_policy_violation" } });
 for (const [label, step] of [
-  ["policy code", id => ({ ...fail(id), error: { ...error, code: "content_policy_violation" } })],
+  ["policy code", policy],
+  ["policy code after metadata", id => [metadata(id), policy(id)]],
   ["invalid prompt", id => ({ ...fail(id), error: { ...error, code: "invalid_prompt" } })],
   ["extra error details", id => ({ ...fail(id), error: { ...error, detail: "private" } })],
   ["top-level override", id => ({ ...fail(id), code: "other" })],
