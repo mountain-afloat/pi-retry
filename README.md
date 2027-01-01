@@ -23,7 +23,6 @@ Alternatively, run `pi install .` from a local checkout. Use one installation, n
 
 - Pi's `retry` settings apply. The defaults are three retries after 2, 4 and 8 seconds, shared with other transient errors. The annotation means the attempt matched, not that Pi sent a retry.
 - Escape cancels the **countdown**. It does not discard queued work. A follow-up or a subagent reply can start another request. Pi also honors steering and model changes during the wait.
-- If a direct Codex turn ends with the same error text but fails a check, look for `pi-retry:skipped` in the assistant message's `diagnostics` in the Pi session file. It records a local check name, not a server explanation. The extension keeps no separate log.
 
 ## Verify
 

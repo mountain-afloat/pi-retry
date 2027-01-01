@@ -20,10 +20,14 @@ function turn(frames, { selected = model, final = model, signal = new AbortContr
   for (const data of frames) hooks.provider_stream_event({ ...source, model: model.id, data });
   const message = {
     ...source, role: "assistant", model: model.id, responseId: "a", content: [],
-    stopReason: "error", errorMessage: plain, ...overrides,
+    stopReason: "error", errorMessage: plain, diagnostics: [{ type: "existing", timestamp: 1 }], ...overrides,
   };
+  const original = structuredClone(message);
   const replacement = hooks.message_end({ message }, { model: final, signal });
-  return replacement?.message.errorMessage ?? message.errorMessage;
+  assert.deepEqual(message, original);
+  if (replacement === undefined) return plain;
+  assert.deepEqual(replacement, { message: { ...original, errorMessage: marked } });
+  return marked;
 }
 
 test("a native WebSocket restart needs independent evidence from the new stream", () => {

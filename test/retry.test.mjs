@@ -119,18 +119,16 @@ test("does not retry when Pi retries are disabled", async t => {
   assert.equal(last.errorMessage, marked);
 });
 
-function assertSkipped(message, reason) {
+function assertUnmarked(message) {
   assert.equal(message.errorMessage, plain);
-  const timestamp = message.diagnostics[0].timestamp;
-  assert.ok(Number.isSafeInteger(timestamp));
-  assert.deepEqual(message.diagnostics, [{ type: "pi-retry:skipped", timestamp, details: { reason } }]);
+  assert.equal(message.diagnostics, undefined);
 }
 
 // Pi reconnects internally, without starting another agent turn or spending its retry budget.
-for (const [label, status, output, reason] of [
-  ["empty snapshot", undefined, [], undefined],
-  ["status", 400, [], "status"],
-  ["output", undefined, [answer], "snapshot"],
+for (const [label, status, output, expectedAttempts] of [
+  ["empty snapshot", undefined, [], [1]],
+  ["status", 400, [], []],
+  ["output", undefined, [answer], []],
 ]) {
   test(`WebSocket restart after previous_response_not_found: ${label}`, async t => {
     const lost = id => ({
@@ -138,32 +136,32 @@ for (const [label, status, output, reason] of [
       response: { id, status: "failed", error: { code: "previous_response_not_found" }, output },
     });
     const { requests, attempts, last } = await run(t, [lost, fail, answer], { transport: "auto" });
-    assert.deepEqual(requests.map(r => r.type), Array(reason ? 2 : 3).fill("response.create"));
-    assert.deepEqual(attempts, reason ? [] : [1]);
-    if (reason) assertSkipped(last, reason);
-    else assert.equal(last.content[0].text, "4");
+    assert.deepEqual(attempts, expectedAttempts);
+    assert.deepEqual(requests.map(r => r.type), Array(2 + attempts.length).fill("response.create"));
+    if (attempts.length) assert.equal(last.content[0].text, "4");
+    else assertUnmarked(last);
   });
 }
 
-for (const [label, reason, step] of [
-  ["policy code", "error-shape", id => ({ ...fail(id), error: { ...error, code: "content_policy_violation" } })],
-  ["invalid prompt", "error-shape", id => ({ ...fail(id), error: { ...error, code: "invalid_prompt" } })],
-  ["extra error details", "error-shape", id => ({ ...fail(id), error: { ...error, detail: "private" } })],
-  ["top-level override", "error-shape", id => ({ ...fail(id), code: "other" })],
-  ["explicit status", "status", id => ({ ...fail(id), status: 400 })],
-  ["different response", "response-id", id => ({ ...fail(id), response_id: "resp_other" })],
-  ["out-of-order event", "sequence", id => ({ ...fail(id), sequence_number: 1 })],
-  ["refusal", "snapshot", id => [{ type: "response.in_progress", response: { id, output: [{ type: "refusal" }] } }, fail(id)]],
-  ["content filter", "snapshot", id => [{ type: "response.in_progress", response: { id, incomplete_details: { reason: "content_filter" } } }, fail(id)]],
-  ["conflicting ID", "response-id", id => [{ type: "response.in_progress", response: { id }, response_id: "other" }, fail(id)]],
-  ["conflicting sequence", "sequence", id => [{ type: "codex.rate_limits", sequence_number: 100 }, fail(id)]],
-  ["unknown frame", "event", id => [{ type: "unknown" }, fail(id)]],
-  ["partial answer", "event", id => [{ type: "response.output_item.done", item: answer, output_index: 0 }, fail(id)]],
+for (const [label, step] of [
+  ["policy code", id => ({ ...fail(id), error: { ...error, code: "content_policy_violation" } })],
+  ["invalid prompt", id => ({ ...fail(id), error: { ...error, code: "invalid_prompt" } })],
+  ["extra error details", id => ({ ...fail(id), error: { ...error, detail: "private" } })],
+  ["top-level override", id => ({ ...fail(id), code: "other" })],
+  ["explicit status", id => ({ ...fail(id), status: 400 })],
+  ["different response", id => ({ ...fail(id), response_id: "resp_other" })],
+  ["out-of-order event", id => ({ ...fail(id), sequence_number: 1 })],
+  ["refusal", id => [{ type: "response.in_progress", response: { id, output: [{ type: "refusal" }] } }, fail(id)]],
+  ["content filter", id => [{ type: "response.in_progress", response: { id, incomplete_details: { reason: "content_filter" } } }, fail(id)]],
+  ["conflicting ID", id => [{ type: "response.in_progress", response: { id }, response_id: "other" }, fail(id)]],
+  ["conflicting sequence", id => [{ type: "codex.rate_limits", sequence_number: 100 }, fail(id)]],
+  ["unknown frame", id => [{ type: "unknown" }, fail(id)]],
+  ["partial answer", id => [{ type: "response.output_item.done", item: answer, output_index: 0 }, fail(id)]],
 ]) {
   test(`stops on ${label} even after an eligible failure`, async t => {
     const { requests, attempts, last } = await run(t, [fail, step]);
     assert.deepEqual(attempts, [1]);
     assert.equal(requests.length, 2);
-    assertSkipped(last, reason);
+    assertUnmarked(last);
   });
 }

@@ -18,7 +18,7 @@ Observe `provider_stream_event` read-only. Track one direct Codex turn from `tur
 
 Pi can restart a WebSocket request inside the same turn after `previous_response_not_found` or a pre-response `websocket_connection_limit_reached`. An empty, statusless control error resets the expected ID and sequence; it cannot qualify on its own. Check for error status and snapshot output **before** resetting: Pi may reconnect even when a failed snapshot contains output that never reached the assistant message.
 
-Require the same selected model, an active signal and an empty assistant error with that ID and text. On a near miss, attach only a fixed diagnostic category to that message. Do not copy provider payloads or create a second journal.
+Require the same selected model, an active signal and an empty assistant error with that ID and text. If any check fails, stop tracking the turn and leave the message untouched. Do not log stream events or exclusion reasons.
 
 Pi 1.12 has no public retry-classification hook. Its [classifier](https://github.com/earendil-works/pi/blob/v1.12.0/packages/ai/src/utils/retry.ts) recognizes `ended without` in the finalized error text. Append `[Pi: ended without output]` to describe the local attempt, not a transport failure. Use a typed classification hook instead if Pi gains one.
 
